@@ -85,24 +85,35 @@ test("Moment 2.0 switches one card without altering another card",()=>{
  assert.equal(cards[0].copy.textContent,"Fact 0");
 });
 
-test("Brutal Truth has 12 original collapsible cards and four filter categories",()=>{
- const html=read("manual.html");
- const section=html.slice(html.indexOf('id="brutal-truth"'),html.indexOf('<section class="manual-rule40">'));
- const details=[...section.matchAll(/<details class="truth-card"[\s\S]*?<\/details>/g)].map(m=>m[0]);
- assert.equal(details.length,12);
- const counts={};
- for(const card of details){
-   const category=card.match(/data-truth-category="([^"]+)"/)?.[1];
-   counts[category]=(counts[category]||0)+1;
-   assert.match(card,/<summary>/);
-   assert.match(card,/ON MYŚLI/);
-   assert.match(card,/BRUTAL TRUTH/);
+test("Brutal True preserves six volumes, 160 cards and valid category filters",()=>{
+ const html=read("brutal-true.html"), js=read("assets/brutal-true.js");
+ const panels=[...html.matchAll(/data-bt-series="([^"]+)"/g)];
+ const expected=[20,24,26,30,30,30];
+ const anchors=["cases","randka","night-out","meskie-ego","ona-napisala","dzien-po"];
+ assert.deepEqual(panels.map(m=>m[1]),["01","02","03","04","05","06"]);
+ for(let i=0;i<panels.length;i++){
+   const id=panels[i][1], section=html.slice(panels[i].index,panels[i+1]?.index??html.length);
+   const cards=[...section.matchAll(/<details class="bt-card"[^>]*data-bt-category="([^"]+)"[^>]*>[\s\S]*?<\/details>/g)];
+   assert.equal(cards.length,expected[i]);
+   const filters=[...section.matchAll(/data-bt-filter="([^"]+)"/g)].map(m=>m[1]);
+   assert.deepEqual(new Set(filters),new Set(["all",...cards.map(m=>m[1])]));
+   assert.equal(filters.length,new Set(filters).size);
+   for(const card of cards){
+     assert.match(card[0],/<summary>/);
+     assert.match(card[0],/ON MYŚLI/);
+     assert.match(card[0],/BRUTAL TRUE/);
+   }
+   assert.ok(section.includes('id="'+anchors[i]+'"'));
+   assert.ok(html.includes('href="#'+anchors[i]+'" data-bt-series-link="'+id+'"'));
+   assert.match(section,/data-bt-random/);
  }
- assert.deepEqual(counts,{wyglad:3,rozmowa:3,digital:3,sytuacje:3});
- for(const category of ["all","wyglad","rozmowa","digital","sytuacje"])assert.ok(section.includes('data-truth-filter="'+category+'"'));
- assert.match(section,/data-truth-random/);
- assert.match(read("assets/manual.js"),/lastRandom/);
- assert.match(read("assets/manual.js"),/scrollIntoView/);
+ assert.equal((html.match(/<details class="bt-card"/g)||[]).length,160);
+ assert.match(html,/src="\/assets\/brutal-true\.js(?:\?[^"]+)?"/);
+ assert.match(js,/data-bt-filter/);
+ assert.match(js,/pool\.filter\(c=>c!==last\)/);
+ assert.match(js,/scrollIntoView/);
+ assert.match(js,/hashchange/);
+ assert.match(read("assets/brutal-true.css"),/\.bt-card summary:focus-visible/);
 });
 
 test("Existing creative pages, 70 archive images and 23 songs are untouched",()=>{
@@ -111,7 +122,7 @@ test("Existing creative pages, 70 archive images and 23 songs are untouched",()=
  assert.equal((archive.match(/data-archive-selected="true"/g)||[]).length,15);
  assert.ok(man.includes('id="man-window-title"'));
  assert.equal((songs.match(/\{n:\d+,slug:/g)||[]).length,23);
- assert.ok(home.includes('href="/manual#brutal-truth"'));
+ assert.ok(home.includes('href="/brutal-true#dzien-po"'));
  assert.ok(home.includes('href="/archive#moment-przed-po"'));
 });
 
