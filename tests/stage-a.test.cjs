@@ -48,7 +48,13 @@ test("Login H1 is styled and XML sitemap has no literal escaped newline", () => 
   const css = read("assets/styles.css");
   assert.match(css, /\.age-box h1,\.age-box h2\{/);
   assert.doesNotMatch(read("sitemap.xml"), /\\n/);
-  assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 34);
+  const sitemap=read("sitemap.xml");
+  const urls=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+  assert.equal(urls.length,new Set(urls).size);
+  const routes=urls.map(url=>new URL(url).pathname);
+  for(const page of ["/","/music","/playlist","/archive","/about","/manual","/lab","/story-mode","/brutal-true"]) assert.ok(routes.includes(page),page);
+  const slugs=[...read("assets/songs.js").matchAll(/\{n:\d+,slug:"([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(new Set(routes.filter(p=>p.startsWith("/stories/")).map(p=>p.slice(9))),new Set(slugs));
 });
 
 test("Session signatures expire and resist tampering", () => {
