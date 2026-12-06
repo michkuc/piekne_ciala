@@ -48,7 +48,13 @@ test("Login H1 is styled and XML sitemap has no literal escaped newline", () => 
   const css = read("assets/styles.css");
   assert.match(css, /\.age-box h1,\.age-box h2\{/);
   assert.doesNotMatch(read("sitemap.xml"), /\\n/);
-  assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 34);
+  const sitemap=read("sitemap.xml");
+  const urls=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+  assert.equal(urls.length,new Set(urls).size);
+  const routes=urls.map(url=>new URL(url).pathname);
+  for(const page of ["/","/music","/playlist","/archive","/about","/manual","/lab","/story-mode","/brutal-true"]) assert.ok(routes.includes(page),page);
+  const slugs=[...read("assets/songs.js").matchAll(/\{n:\d+,slug:"([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(new Set(routes.filter(p=>p.startsWith("/stories/")).map(p=>p.slice(9))),new Set(slugs));
 });
 
 test("Session signatures expire and resist tampering", () => {
@@ -169,4 +175,28 @@ test("Audio API forwards Range and streams valid MP3 bytes", async () => {
   } finally {
     global.fetch = originalFetch;
   }
+});
+
+
+test("PIN endpoint limits repeated failures in one instance and expires the lockout", async () => {
+  process.env.SITE_PIN = "staging-test-pin";
+  process.env.SITE_SESSION_SECRET = "stage-a-test-session-secret-must-be-at-least-32-bytes";
+  const handler = require("../api/access.js");
+  const originalNow=Date.now;
+  let now=originalNow();
+  Date.now=()=>now;
+  async function attempt(pin,ip="192.0.2.10"){
+    const response=fakeResponse();
+    await handler({method:"POST",headers:{host:"example.test",origin:"https://example.test"},socket:{remoteAddress:ip},body:{pin}},response);
+    return response;
+  }
+  try{
+    for(let i=0;i<5;i++) assert.equal((await attempt("bad")).statusCode,401);
+    const blocked=await attempt("staging-test-pin");
+    assert.equal(blocked.statusCode,429);
+    assert.ok(Number(blocked.headers["retry-after"])>0);
+    assert.equal((await attempt("staging-test-pin","192.0.2.11")).statusCode,200);
+    now+=15*60*1000+1000;
+    assert.equal((await attempt("staging-test-pin")).statusCode,200);
+  }finally{Date.now=originalNow;}
 });

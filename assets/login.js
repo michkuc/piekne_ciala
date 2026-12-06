@@ -14,7 +14,7 @@
     try {
       const response = await fetch("/api/access", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pin:input.value})});
       if (!response.ok) {
-        error.textContent = response.status === 401 ? "Nieprawidłowy PIN. Spróbuj ponownie." : "Nie udało się sprawdzić PIN-u. Spróbuj ponownie.";
+        error.textContent = response.status === 429 ? "Za dużo prób. Odczekaj kilka minut i spróbuj ponownie." : response.status === 401 ? "Nieprawidłowy PIN. Spróbuj ponownie." : "Nie udało się sprawdzić PIN-u. Spróbuj ponownie.";
         input.select();
         return;
       }
