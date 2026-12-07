@@ -627,7 +627,7 @@ body[data-page="about"] .man-ending-actions .btn:hover{border-color:#b99b74;colo
 
 @media(max-width:900px){
   .archive-unified{padding-top:70px}
-  .archive-filter-shell{top:78px;margin-left:-18px;margin-right:-18px;padding-left:18px;padding-right:18px}
+  .archive-filter-shell{top:78px;margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}
   .archive-filter-status{align-items:flex-start;flex-direction:column;gap:6px}
 }
 @media(max-width:700px){
