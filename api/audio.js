@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {validSession} from "../lib/access-session.js";
 
 const AUDIO_IDS = new Set([
@@ -45,42 +46,71 @@ export default async function handler(request, response) {
     return;
   }
 
-  const headers = {};
-  if (request.headers.range) headers.Range = request.headers.range;
-
-  try {
-    const upstream = await fetch(`https://drive.google.com/uc?export=download&id=${id}`, { headers });
-    if (!upstream.ok && upstream.status !== 206) {
-      response.status(502).json({ error: "Audio source unavailable" });
+  const headers = {"Accept-Encoding":"identity"};
+  const range = request.headers.range;
+  if (range !== undefined) {
+    if (typeof range !== "string" || !/^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/.test(range)) {
+      response.status(400).json({error:"Invalid audio range"});
       return;
     }
-
+    const [start,end]=range.slice(6).split("-");
+    if(start && end && Number(start)>Number(end) || !start && Number(end)===0) {
+      response.status(400).json({error:"Invalid audio range"});
+      return;
+    }
+    headers.Range=range;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(), 15000);
+  let upstream;
+  try {
+    upstream = await fetch("https://drive.google.com/uc?export=download&id="+id, {headers,signal:controller.signal});
+    clearTimeout(timeout);
+    if (upstream.status===416) {
+      const contentRange=upstream.headers.get("content-range");
+      if(contentRange && /^bytes \*\/\d+$/.test(contentRange)) response.setHeader("Content-Range",contentRange);
+      await upstream.body?.cancel();
+      response.status(416).end();
+      return;
+    }
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      response.status(502).json({error:"Audio source unavailable"});
+      return;
+    }
     const contentType = (upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!contentType.startsWith("audio/") && !["application/octet-stream", "binary/octet-stream"].includes(contentType)) {
+      await upstream.body?.cancel();
       response.status(502).json({error:"Audio source did not return audio data"});
       return;
     }
-
-    response.status(upstream.status);
-    response.setHeader("Content-Type", contentType);
-    response.setHeader("Accept-Ranges", "bytes");
-    response.setHeader("Cache-Control", "private, no-store");
-    for (const header of ["content-length", "content-range", "etag", "last-modified"]) {
-      const value = upstream.headers.get(header);
-      if (value) response.setHeader(header, value);
-    }
-
-    if (request.method === "HEAD") {
-      response.end();
+    const contentRange=upstream.headers.get("content-range");
+    if (upstream.status===206 && !/^bytes \d+-\d+\/(?:\d+|\*)$/.test(contentRange||"")) {
+      await upstream.body?.cancel();
+      response.status(502).json({error:"Invalid audio source range"});
       return;
     }
-
-    if (!upstream.body) {
+    if(request.method!=="HEAD" && !upstream.body) {
       response.status(502).end();
       return;
     }
-    Readable.fromWeb(upstream.body).pipe(response);
+    response.status(upstream.status);
+    response.setHeader("Content-Type", contentType);
+    if (upstream.status===206 || upstream.headers.get("accept-ranges")==="bytes") response.setHeader("Accept-Ranges", "bytes");
+    const encoding=upstream.headers.get("content-encoding");
+    for (const header of ["content-length","content-range","etag","last-modified"]) {
+      if(encoding && encoding!=="identity" && (header==="content-length" || header==="content-range")) continue;
+      const value=upstream.headers.get(header);
+      if(value) response.setHeader(header,value);
+    }
+    if (request.method==="HEAD") {
+      await upstream.body?.cancel();
+      response.end();
+      return;
+    }
+    await pipeline(Readable.fromWeb(upstream.body), response);
   } catch {
-    response.status(502).json({ error: "Audio stream failed" });
-  }
+    if (!response.headersSent && !response.destroyed) response.status(502).json({error:"Audio stream failed"});
+    else if (!response.destroyed) response.destroy?.();
+  } finally {clearTimeout(timeout);}
 }

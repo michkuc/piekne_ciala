@@ -13,23 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Use Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Use Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: "22"
+          node-version: "24"
       - name: Verify browser JavaScript syntax
         run: |
-          node --check assets/app.js
-          node --check assets/playlist-state.js
-          node --check assets/playlist-ui.js
-          node --check api/story.js
-          node --check assets/login.js
-          node --check assets/lab.js
-          node --check assets/manual.js
-          node --check assets/story-scenes.js
-          node --check assets/story-mode.js
-          node --check assets/moment-v2.js
-          node --check api/access.js
+          find assets api lib -type f \( -name "*.js" -o -name "*.cjs" -o -name "*.mjs" \) -print0 | xargs -0 -r -n 1 node --check
       - name: Run site regression tests
-        run: node --test tests/stage-a.test.cjs tests/stage-b.test.cjs tests/stage-c.test.cjs tests/stage-c-ui.test.cjs tests/track23.test.cjs tests/archive-moment.test.cjs tests/immersive-experiences.test.cjs tests/story-lyrics.test.cjs
+        run: node --test tests/*.test.cjs

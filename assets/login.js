@@ -4,7 +4,13 @@
   const error = document.querySelector("#pin-error");
   const button = form.querySelector('[type="submit"]');
   const requested = new URLSearchParams(location.search).get("next") || "/";
-  const nextPath = requested.startsWith("/") && !requested.startsWith("//") && !requested.includes("\\") && !requested.startsWith("/login") ? requested : "/";
+  let nextPath = "/";
+  try {
+    if (requested.startsWith("/") && !requested.startsWith("//") && !/[\\\u0000-\u001f\u007f]/.test(requested)) {
+      const target = new URL(requested, location.origin);
+      if (target.origin === location.origin && !target.pathname.startsWith("/login") && !target.pathname.startsWith("//")) nextPath = target.pathname + target.search + target.hash;
+    }
+  } catch {}
   input.focus();
   form.addEventListener("submit", async event => {
     event.preventDefault();
