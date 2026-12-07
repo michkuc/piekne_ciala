@@ -86,10 +86,10 @@
       fullImage.alt = qs("img", button)?.alt || "Zdjęcie z Night Archive";
       caption.textContent = button.dataset.lightboxCaption || "";
       if (counter) counter.textContent = `${String(activeIndex + 1).padStart(2, "0")} / ${String(buttons.length).padStart(2, "0")}`;
-      [activeIndex - 1, activeIndex + 1].forEach((nearIndex) => {
+      if (!navigator.connection?.saveData && !/^(slow-2g|2g)$/.test(navigator.connection?.effectiveType || "")) [activeIndex - 1, activeIndex + 1].forEach((nearIndex) => {
         const nearby = buttons[(nearIndex + buttons.length) % buttons.length];
         const src = nearby?.dataset?.lightboxSrc;
-        if (src) { const preload = new Image(); preload.src = src; }
+        if (src && src !== fullImage.src) { const preload = new Image(); preload.src = src; }
       });
     };
     const openLightbox = (button) => {
@@ -187,9 +187,10 @@
   const renderCard = (song) => {
     const lyricsReady = song.lyrics === "verified";
     const status = song.video ? "TELEDYSK · AUDIO" : song.audio ? "audio dostępne" : (lyricsReady ? "pełny tekst" : "visual chapter");
+    const responsiveCover = String(song.cover).startsWith("/") ? "" : ` srcset="${PC.drive(song.cover, 480)} 480w, ${PC.drive(song.cover, 900)} 900w" sizes="(max-width: 700px) 50vw, (max-width: 1100px) 33vw, 25vw"`;
     return `<a class="song-card reveal" href="${storyUrl(song)}" aria-label="${esc(song.title)}">
       <div class="song-cover">
-        <img loading="lazy" referrerpolicy="no-referrer" src="${PC.drive(song.cover, 900)}" style="${song.artFocus ? `object-position:${esc(song.artFocus)}` : ""}" alt="Okładka ${esc(song.title)}">
+        <img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${PC.drive(song.cover, 900)}"${responsiveCover} style="${song.artFocus ? `object-position:${esc(song.artFocus)}` : ""}" alt="Okładka ${esc(song.title)}">
         <span class="card-status">${status}</span>
         ${song.artFallback ? `<span class="art-note">grafika serii</span>` : ""}
       </div>
@@ -292,7 +293,7 @@
       <input class="audio-range" type="range" min="0" max="100" value="0" aria-label="Postęp utworu" data-audio-range>
       <time data-audio-time>0:00</time>
       <span class="audio-status" data-audio-status aria-live="polite"></span>
-      <audio preload="metadata" src="${esc(song.audio)}" data-audio></audio>
+      <audio preload="none" src="${esc(song.audio)}" data-audio></audio>
     </div>`;
   };
 
@@ -393,7 +394,7 @@
           <div class="fact-line"><span>Tekst</span><strong>${lyric ? "pełny tekst archiwalny" : "do odzyskania z archiwum"}</strong></div>
         </div>
       </section>
-      ${song.video ? `<section class="song-video wrap reveal" id="teledysk" aria-label="Teledysk ${esc(song.title)}"><div class="section-head"><div><span class="eyebrow">OFICJALNY TELEDYSK</span><h2>${esc(song.title)}</h2></div></div><div class="song-video-frame"><video class="song-video-player" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline preload="metadata" poster="${PC.drive(song.hero, 1800)}" aria-label="Teledysk ${esc(song.title)}"><source src="${esc(song.video)}" type="video/mp4">Twoja przeglądarka nie obsługuje odtwarzania wideo.</video></div></section>` : ""}
+      ${song.video ? `<section class="song-video wrap reveal" id="teledysk" aria-label="Teledysk ${esc(song.title)}"><div class="section-head"><div><span class="eyebrow">OFICJALNY TELEDYSK</span><h2>${esc(song.title)}</h2></div></div><div class="song-video-frame"><video class="song-video-player" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline preload="none" poster="${PC.drive(song.hero, 1800)}" aria-label="Teledysk ${esc(song.title)}"><source src="${esc(song.video)}" type="video/mp4">Twoja przeglądarka nie obsługuje odtwarzania wideo.</video></div></section>` : ""}
       <section class="chapter wrap reveal" data-tabs>
         <div class="chapter-tabs" role="tablist" aria-label="Materiały do utworu">
           <button id="tab-story" role="tab" aria-selected="true" aria-controls="panel-story">Historia</button>
