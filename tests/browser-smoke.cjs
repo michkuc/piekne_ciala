@@ -42,6 +42,7 @@ const server=http.createServer((req,res)=>{
       const response=await page.goto(origin+url,{waitUntil:"load"});
       assert.equal(response.status(),200,url);
       await page.locator("main").waitFor();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const metrics=await page.evaluate(()=>({navigation:Math.round(performance.getEntriesByType("navigation")[0]?.domContentLoadedEventEnd||0),overflow:document.documentElement.scrollWidth-innerWidth,paint:Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime||0)}));
       console.log(name,url,JSON.stringify(metrics));
       assert.ok(metrics.overflow<=2,name+" horizontal overflow "+url+" "+metrics.overflow);
@@ -49,7 +50,7 @@ const server=http.createServer((req,res)=>{
     await go("/");
     if(settings.isMobile){await page.locator(".nav-toggle").click();assert.equal(await page.locator(".nav-toggle").getAttribute("aria-expanded"),"true");await page.keyboard.press("Escape");assert.equal(await page.locator(".nav-toggle").getAttribute("aria-expanded"),"false");}
     await go("/music");
-    assert.equal(await page.locator("#song-grid .song-card").count(),23);
+    assert.equal(await page.locator("[data-series-grid] .song-card").count(),23);
     await go("/archive");
     assert.equal(await page.locator("[data-archive-grid] [data-archive-category]:not([hidden])").count(),15);
     await page.locator('[data-archive-filter="all"]').click();
