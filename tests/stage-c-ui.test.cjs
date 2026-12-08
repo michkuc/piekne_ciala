@@ -135,3 +135,29 @@ test("Reorder, removal and clearing do not preserve stale track state",()=>{
   assert.equal(ui.get("share-queue").disabled,true);
   assert.equal(ui.get("playlist-story").hidden,true);
 });
+
+test("Playlist first track can restart and non-finite media duration does not corrupt seek",async()=>{
+ const ui=start();
+ clickLibrary(ui,songs[0].slug);
+ clickQueue(ui,"playIndex",0);
+ await Promise.resolve();
+ assert.equal(ui.get("playlist-prev").disabled,false);
+ ui.audio.currentTime=20;
+ ui.get("playlist-prev").fire("click");
+ assert.equal(ui.audio.currentTime,0);
+ ui.audio.duration=Infinity;
+ ui.get("playlist-range").value="50";
+ ui.get("playlist-range").fire("input");
+ assert.equal(ui.audio.currentTime,0);
+});
+test("Playlist saves progress even when timeupdate skips exact ten-second boundary",async()=>{
+ const ui=start();
+ clickLibrary(ui,songs[0].slug);
+ clickQueue(ui,"playIndex",0);
+ await Promise.resolve();
+ ui.audio.currentTime=1;
+ ui.audio.fire("timeupdate");
+ ui.audio.currentTime=12;
+ ui.audio.fire("timeupdate");
+ assert.equal(JSON.parse(ui.storage.getItem(queueState.KEY)).time,12);
+});

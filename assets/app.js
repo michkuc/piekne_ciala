@@ -51,12 +51,13 @@
 
   const visitorCount = qs("[data-visitor-count]");
   if (visitorCount) {
-    const alreadyCounted = sessionStorage.getItem("pc-visit-counted") === "1";
+    let alreadyCounted = false;
+    try { alreadyCounted = sessionStorage.getItem("pc-visit-counted") === "1"; } catch {}
     fetch("/api/visits", {method: alreadyCounted ? "GET" : "POST", headers:{"Accept":"application/json"}})
       .then((response) => response.ok ? response.json() : Promise.reject())
       .then((data) => {
         if (Number.isFinite(data.value)) visitorCount.textContent = new Intl.NumberFormat("pl-PL").format(data.value);
-        if (!alreadyCounted) sessionStorage.setItem("pc-visit-counted", "1");
+        if (!alreadyCounted) { try { sessionStorage.setItem("pc-visit-counted", "1"); } catch {} }
       })
       .catch(() => { visitorCount.textContent = "—"; });
   }
@@ -159,6 +160,13 @@
   toggle?.addEventListener("click", () => {
     const open = nav?.classList.toggle("open");
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && nav?.classList.contains("open")) {
+      nav.classList.remove("open");
+      toggle?.setAttribute("aria-expanded", "false");
+      toggle?.focus();
+    }
   });
   qsa(".nav a").forEach((link) => link.addEventListener("click", () => {
     nav?.classList.remove("open");
@@ -304,13 +312,14 @@
     const range = qs("[data-audio-range]", root);
     const time = qs("[data-audio-time]", root);
     const status = qs("[data-audio-status]", root);
-    const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+    const formatTime = (seconds) => { const s=Number.isFinite(seconds)&&seconds>=0?seconds:0; return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; };
     toggleButton?.addEventListener("click", async () => {
       if (!audio.paused) {
         audio.pause();
         return;
       }
       if (status) status.textContent = "Ładowanie…";
+      if (audio.error) audio.load();
       try {
         await audio.play();
       } catch {
@@ -333,12 +342,15 @@
       if (status) status.textContent = "Nie udało się wczytać utworu. Sprawdź połączenie i spróbuj ponownie.";
     });
     audio.addEventListener("timeupdate", () => {
-      if (!audio.duration) return;
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
       range.value = String((audio.currentTime / audio.duration) * 100);
       time.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
     });
+    audio.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) time.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+    });
     range?.addEventListener("input", () => {
-      if (audio.duration) audio.currentTime = (Number(range.value) / 100) * audio.duration;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.max(0,Math.min(audio.duration,(Number(range.value) / 100) * audio.duration));
     });
   };
 
@@ -498,7 +510,7 @@
       });
       if (status) status.textContent = statusLabel(filter);
       if (updateHash && hashes[filter]) history.replaceState(null, "", hashes[filter]);
-      if (scroll) qs("#gallery")?.scrollIntoView({behavior:"smooth", block:"start"});
+      if (scroll) qs("#gallery")?.scrollIntoView({behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"auto":"smooth", block:"start"});
     };
     archiveFilterButtons.forEach((button) => button.addEventListener("click", () => {
       applyFilter(button.dataset.archiveFilter || "selected", {updateHash:true, scroll:false});
@@ -510,7 +522,8 @@
     applyFilter(fromHash, {updateHash:false, scroll:false});
   }
 
-  if ("IntersectionObserver" in window) {
+  if ("IntersectionObserver" in window && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    document.documentElement.classList.add("motion-ready");
     const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
       if (entry.isIntersecting) {
         entry.target.classList.add("in");

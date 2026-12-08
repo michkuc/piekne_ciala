@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -23,3 +23,11 @@ jobs:
           find assets api lib -type f \( -name "*.js" -o -name "*.cjs" -o -name "*.mjs" \) -print0 | xargs -0 -r -n 1 node --check
       - name: Run site regression tests
         run: node --test tests/*.test.cjs
+
+      - name: Install pinned browser test runner
+        run: npm install --prefix "$RUNNER_TEMP/pc-browser" --no-save --package-lock=false playwright@1.65.2
+      - name: Install browser engines
+        run: |
+          "$RUNNER_TEMP/pc-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Browser UX smoke tests (desktop and mobile)
+        run: NODE_PATH="$RUNNER_TEMP/pc-browser/node_modules" node tests/browser-smoke.cjs

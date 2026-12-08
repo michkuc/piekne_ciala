@@ -35,6 +35,8 @@
   let repeatMode = "off";
   let pendingSeek = null;
   let lastSavedSecond = -1;
+  let trackGeneration = 0;
+  let switching = false;
 
   const formatTime = (value) => {
     const seconds = Number.isFinite(value) && value >= 0 ? value : 0;
@@ -61,7 +63,7 @@
     library.innerHTML = songs.map((song) => {
       const isAdded = added.has(song.slug);
       return '<div class="track-row">' +
-        '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(PC.drive(song.cover, 240)) + '" alt="">' +
+        '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + esc(PC.drive(song.cover, 240)) + '" alt="">' +
         '<span class="track-number">' + String(song.n).padStart(2, "0") + '</span>' +
         '<div class="track-copy"><strong>' + esc(song.title) + '</strong><small>' + esc(song.version || song.tag) + '</small></div>' +
         '<button class="track-add" type="button" data-add-track="' + esc(song.slug) + '" aria-label="Dodaj ' +
@@ -73,7 +75,7 @@
     queueList.innerHTML = queue.map((song,index) =>
       '<li class="queue-item ' + (index === currentIndex ? 'is-current' : '') + '">' +
       '<span class="queue-index">' + String(index + 1).padStart(2, "0") + '</span>' +
-      '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(PC.drive(song.cover, 240)) + '" alt="">' +
+      '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + esc(PC.drive(song.cover, 240)) + '" alt="">' +
       '<button class="track-copy queue-play-copy" type="button" data-play-index="' + index +
       '" aria-label="Odtwórz ' + esc(song.title) + '"><strong>' + esc(song.title) + '</strong><small>' +
       esc(song.version || song.tag) + '</small></button>' +
@@ -86,7 +88,7 @@
     ).join("");
     const exists = queue.length > 0;
     toggle.disabled = !exists;
-    previous.disabled = !exists || currentIndex <= 0;
+    previous.disabled = !exists || currentIndex < 0;
     next.disabled = !exists || (currentIndex === queue.length - 1 && repeatMode !== "all");
     clearAll.disabled = !exists;
     addAll.disabled = queue.length >= songs.length;
@@ -94,11 +96,15 @@
     shareButton.disabled = !exists;
   };
   const resetPlayer = () => {
+    trackGeneration++;
+    switching = true;
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
     currentIndex = -1;
     pendingSeek = null;
+    lastSavedSecond = -1;
+    switching = false;
     cover.hidden = true;
     cover.removeAttribute("src");
     storyLink.hidden = true;
@@ -115,14 +121,18 @@
   const selectTrack = async (index, autoplay = false, restoring = false) => {
     const song = queue[index];
     if (!song) return;
+    const generation = ++trackGeneration;
     if (!restoring) pendingSeek = null;
+    switching = true;
     currentIndex = index;
+    lastSavedSecond = -1;
     if (audio.getAttribute("src") !== song.audio) {
       range.value = "0";
       time.textContent = "0:00 / 0:00";
       audio.src = song.audio;
       audio.load();
     }
+    switching = false;
     title.textContent = song.title;
     version.textContent = song.version || song.tag;
     cover.src = PC.drive(song.cover, 300);
@@ -135,7 +145,7 @@
     persist();
     if (autoplay) {
       try { await audio.play(); }
-      catch { announce("Nie udało się rozpocząć odtwarzania. Spróbuj ponownie."); }
+      catch { if (generation === trackGeneration) announce("Nie udało się rozpocząć odtwarzania. Spróbuj ponownie."); }
     }
   };
   const removeTrack = (index) => {
@@ -243,6 +253,7 @@
     if (!queue.length) return;
     if (currentIndex === -1) await selectTrack(0,true);
     else if (audio.paused) {
+      if (audio.error) { pendingSeek = Number.isFinite(audio.currentTime) ? audio.currentTime : null; audio.load(); }
       try { await audio.play(); }
       catch { announce("Nie udało się rozpocząć odtwarzania."); }
     } else audio.pause();
@@ -258,10 +269,13 @@
     else if (repeatMode === "all" && queue.length) selectTrack(0,true);
   });
   range.addEventListener("input",() => {
-    if (Number.isFinite(audio.duration) && audio.duration > 0)
-      audio.currentTime = Number(range.value)/100*audio.duration;
-    persist();
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      pendingSeek = null;
+      audio.currentTime = Math.max(0,Math.min(audio.duration,Number(range.value)/100*audio.duration));
+    }
   });
+  range.addEventListener("change",persist);
+  audio.addEventListener("seeked",persist);
   audio.addEventListener("play",() => {
     toggle.textContent = "❚❚";
     toggle.setAttribute("aria-label","Wstrzymaj playlistę");
@@ -269,14 +283,14 @@
   audio.addEventListener("pause",() => {
     toggle.textContent = "▶";
     toggle.setAttribute("aria-label","Odtwórz playlistę");
-    persist();
+    if (!switching) persist();
   });
   audio.addEventListener("timeupdate",() => {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     range.value = String(audio.currentTime/audio.duration*100);
     time.textContent = formatTime(audio.currentTime) + " / " + formatTime(audio.duration);
     const second = Math.floor(audio.currentTime);
-    if (second !== lastSavedSecond && second % 10 === 0) {
+    if (lastSavedSecond < 0 || Math.abs(second-lastSavedSecond) >= 10) {
       lastSavedSecond = second;
       persist();
     }
@@ -286,6 +300,7 @@
       audio.currentTime = Math.min(pendingSeek,Math.max(0,audio.duration-1));
       pendingSeek = null;
     }
+    if (Number.isFinite(audio.duration) && audio.duration > 0) range.value = String(audio.currentTime/audio.duration*100);
     time.textContent = formatTime(audio.currentTime) + " / " + formatTime(audio.duration);
   });
   audio.addEventListener("waiting",() => { if (currentIndex !== -1) announce("Ładowanie utworu…"); });
@@ -302,7 +317,11 @@
       audio.play().catch(() => announce("Naciśnij play, aby powtórzyć utwór."));
     } else if (currentIndex < queue.length-1) selectTrack(currentIndex+1,true);
     else if (repeatMode === "all" && queue.length) selectTrack(0,true);
-    else announce("Koniec playlisty.");
+    else {
+      toggle.textContent = "▶";
+      toggle.setAttribute("aria-label","Odtwórz playlistę");
+      announce("Koniec playlisty.");
+    }
     persist();
   });
 
